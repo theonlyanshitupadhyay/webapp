@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voltage Data Analysis Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/papaparse/5.3.2/papaparse.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header h1 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .upload-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 10px;
+            padding: 40px;
+            background: #f8f9ff;
+            transition: all 0.3s ease;
+        }
+
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f0f2ff;
+        }
+
+        .upload-area.dragover {
+            border-color: #764ba2;
+            background: #e6eaff;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .upload-btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 25px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .upload-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .chart-container:hover {
+            transform: translateY(-5px);
+        }
+
+        .chart-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #333;
+            text-align: center;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .chart-canvas {
+            max-height: 400px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 1.1rem;
+        }
+
+        .data-table {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: white;
+            font-size: 1.2rem;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 4px solid white;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #ff4757;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+            text-align: center;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .container {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔋 Voltage Data Analysis Dashboard</h1>
+            <p>Upload your CSV file to analyze voltage data with advanced visualizations</p>
+        </div>
+
+        <div class="upload-section">
+            <div class="upload-area" id="uploadArea">
+                <h3>📁 Upload Sample_Data.csv</h3>
+                <p>Drag and drop your CSV file here or click to browse</p>
+                <br>
+                <button class="upload-btn" onclick="document.getElementById('csvFile').click()">
+                    Choose File
+                </button>
+                <input type="file" id="csvFile" accept=".csv" onchange="handleFile(this)">
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            Processing your data...
+        </div>
+
+        <div id="results" style="display: none;">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="minValue">--</div>
+                    <div class="stat-label">Minimum Value</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="maxValue">--</div>
+                    <div class="stat-label">Maximum Value</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="avgValue">--</div>
+                    <div class="stat-label">Average Value</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalPoints">--</div>
+                    <div class="stat-label">Data Points</div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="chart-container">
+                    <h3 class="chart-title">📈 Voltage Time Series with Moving Averages</h3>
+                    <canvas id="timeSeriesChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container">
+                    <h3 class="chart-title">🎯 Peaks and Lows Detection</h3>
+                    <canvas id="peaksChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container">
+                    <h3 class="chart-title">⚠️ Values Below Threshold (20V)</h3>
+                    <canvas id="thresholdChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container">
+                    <h3 class="chart-title">📊 Value Distribution Histogram</h3>
+                    <canvas id="histogramChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container">
+                    <h3 class="chart-title">🔴 Downward Acceleration Points</h3>
+                    <canvas id="accelerationChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container">
+                    <h3 class="chart-title">📅 Daily Analysis (First Available Day)</h3>
+                    <canvas id="dailyChart" class="chart-canvas"></canvas>
+                </div>
+            </div>
+
+            <div class="data-table">
+                <h3 class="chart-title">📋 Detected Peaks</h3>
+                <table id="peaksTable">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="data-table">
+                <h3 class="chart-title">📋 Detected Lows</h3>
+                <table id="lowsTable">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="data-table">
+                <h3 class="chart-title">📋 Values Below 20V</h3>
+                <table id="belowThresholdTable">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let rawData = [];
+        let cleanData = [];
+        let charts = {};
+
+        // File handling
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('csvFile');
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile({ files: files });
+            }
+        });
+
+        function handleFile(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+
+            Papa.parse(file, {
+                header: true,
+                complete: function(results) {
+                    try {
+                        processData(results.data);
+                        createAllCharts();
+                        document.getElementById('results').style.display = 'block';
+                    } catch (error) {
+                        showError('Error processing data: ' + error.message);
+                    } finally {
+                        document.getElementById('loading').style.display = 'none';
+                    }
+                },
+                error: function(error) {
+                    showError('Error parsing CSV: ' + error.message);
+                    document.getElementById('loading').style.display = 'none';
+                }
+            });
+        }
+
+        function showError(message) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error';
+            errorDiv.textContent = message;
+            document.querySelector('.container').appendChild(errorDiv);
+            setTimeout(() => errorDiv.remove(), 5000);
+        }
+
+        function processData(data) {
+            // Clean and process data
+            rawData = data.filter(row => 
+                row.Timestamp && 
+                row.Values && 
+                !isNaN(parseFloat(row.Values))
+            ).map(row => ({
+                timestamp: new Date(row.Timestamp.split(' ')[0].split('-').reverse().join('-') + ' ' + row.Timestamp.split(' ')[1]),
+                value: parseFloat(row.Values)
+            })).sort((a, b) => a.timestamp - b.timestamp);
+
+            // Remove outliers (values outside 40-110 range)
+            cleanData = rawData.filter(point => point.value >= 40 && point.value <= 110);
+
+            updateStatistics();
+        }
+
+        function updateStatistics() {
+            const values = cleanData.map(d => d.value);
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            const avg = values.reduce((a, b) => a + b, 0) / values.length;
+
+            document.getElementById('minValue').textContent = min.toFixed(2);
+            document.getElementById('maxValue').textContent = max.toFixed(2);
+            document.getElementById('avgValue').textContent = avg.toFixed(2);
+            document.getElementById('totalPoints').textContent = cleanData.length.toLocaleString();
+        }
+
+        function calculateMovingAverage(data, window) {
+            const result = [];
+            for (let i = 0; i < data.length; i++) {
+                const start = Math.max(0, i - window + 1);
+                const slice = data.slice(start, i + 1);
+                const avg = slice.reduce((sum, point) => sum + point.value, 0) / slice.length;
+                result.push({
+                    timestamp: data[i].timestamp,
+                    value: avg
+                });
+            }
+            return result;
+        }
+
+        function findPeaks(data, prominence = 5) {
+            const peaks = [];
+            const lows = [];
+            
+            for (let i = 1; i < data.length - 1; i++) {
+                const current = data[i].value;
+                const prev = data[i - 1].value;
+                const next = data[i + 1].value;
+                
+                if (current > prev && current > next && current - Math.min(prev, next) >= prominence) {
+                    peaks.push(data[i]);
+                }
+                if (current < prev && current < next && Math.max(prev, next) - current >= prominence) {
+                    lows.push(data[i]);
+                }
+            }
+            
+            return { peaks, lows };
+        }
+
+        function findAccelerationPoints(data) {
+            const points = [];
+            
+            // Calculate first and second derivatives
+            for (let i = 2; i < data.length; i++) {
+                const firstDeriv = data[i].value - data[i-1].value;
+                const secondDeriv = (data[i].value - data[i-1].value) - (data[i-1].value - data[i-2].value);
+                
+                if (firstDeriv < 0 && secondDeriv < -2) { // Downward with acceleration
+                    points.push({
+                        ...data[i],
+                        firstDeriv,
+                        secondDeriv
+                    });
+                }
+            }
+            
+            return points;
+        }
+
+        function createAllCharts() {
+            // Destroy existing charts
+            Object.values(charts).forEach(chart => {
+                if (chart) chart.destroy();
+            });
+
+            createTimeSeriesChart();
+            createPeaksChart();
+            createThresholdChart();
+            createHistogramChart();
+            createAccelerationChart();
+            createDailyChart();
+            populateTables();
+        }
+
+        function createTimeSeriesChart() {
+            const ctx = document.getElementById('timeSeriesChart').getContext('2d');
+            const ma1000 = calculateMovingAverage(cleanData, Math.min(1000, Math.floor(cleanData.length / 5)));
+            const ma5000 = calculateMovingAverage(cleanData, Math.min(5000, Math.floor(cleanData.length / 2)));
+
+            charts.timeSeries = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Original Data',
+                        data: cleanData.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'rgba(75, 192, 192, 0.5)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        fill: false,
+                        pointRadius: 0
+                    }, {
+                        label: 'Moving Average (Short)',
+                        data: ma1000.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'red',
+                        fill: false,
+                        pointRadius: 0
+                    }, {
+                        label: 'Moving Average (Long)',
+                        data: ma5000.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'green',
+                        fill: false,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                displayFormats: {
+                                    hour: 'MMM DD HH:mm'
+                                }
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Voltage'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createPeaksChart() {
+            const ctx = document.getElementById('peaksChart').getContext('2d');
+            const { peaks, lows } = findPeaks(cleanData);
+
+            charts.peaks = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Voltage Data',
+                        data: cleanData.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'rgba(75, 192, 192, 0.5)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        fill: false,
+                        pointRadius: 0
+                    }, {
+                        label: 'Peaks',
+                        data: peaks.map(d => ({x: d.timestamp, y: d.value})),
+                        backgroundColor: 'green',
+                        borderColor: 'green',
+                        type: 'scatter',
+                        pointRadius: 6
+                    }, {
+                        label: 'Lows',
+                        data: lows.map(d => ({x: d.timestamp, y: d.value})),
+                        backgroundColor: 'orange',
+                        borderColor: 'orange',
+                        type: 'scatter',
+                        pointRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                displayFormats: {
+                                    hour: 'MMM DD HH:mm'
+                                }
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Voltage'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createThresholdChart() {
+            const ctx = document.getElementById('thresholdChart').getContext('2d');
+            const belowThreshold = cleanData.filter(d => d.value < 20);
+
+            charts.threshold = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Voltage Data',
+                        data: cleanData.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'blue',
+                        fill: false,
+                        pointRadius: 0
+                    }, {
+                        label: 'Below 20V',
+                        data: belowThreshold.map(d => ({x: d.timestamp, y: d.value})),
+                        backgroundColor: 'red',
+                        borderColor: 'red',
+                        type: 'scatter',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        annotation: {
+                            annotations: {
+                                line1: {
+                                    type: 'line',
+                                    yMin: 20,
+                                    yMax: 20,
+                                    borderColor: 'red',
+                                    borderWidth: 2,
+                                    borderDash: [5, 5],
+                                    label: {
+                                        content: 'Threshold (20V)',
+                                        enabled: true
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                displayFormats: {
+                                    hour: 'MMM DD HH:mm'
+                                }
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Voltage'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createHistogramChart() {
+            const ctx = document.getElementById('histogramChart').getContext('2d');
+            const values = cleanData.map(d => d.value);
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            const binCount = 30;
+            const binSize = (max - min) / binCount;
+            
+            const bins = Array(binCount).fill(0);
+            const binLabels = [];
+            
+            for (let i = 0; i < binCount; i++) {
+                binLabels.push(`${(min + i * binSize).toFixed(1)}-${(min + (i + 1) * binSize).toFixed(1)}`);
+            }
+            
+            values.forEach(value => {
+                const binIndex = Math.min(Math.floor((value - min) / binSize), binCount - 1);
+                bins[binIndex]++;
+            });
+
+            charts.histogram = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: binLabels,
+                    datasets: [{
+                        label: 'Frequency',
+                        data: bins,
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Frequency'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Voltage Range'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createAccelerationChart() {
+            const ctx = document.getElementById('accelerationChart').getContext('2d');
+            const accelerationPoints = findAccelerationPoints(cleanData);
+
+            charts.acceleration = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Voltage Data',
+                        data: cleanData.map(d => ({x: d.timestamp, y: d.value})),
+                        borderColor: 'rgba(75, 192, 192, 0.7)',
+                        fill: false,
+                        pointRadius: 0
+                    }, {
+                        label: 'Acceleration Points',
+                        data: accelerationPoints.map(d => ({x: d.timestamp, y: d.value})),
+                        backgroundColor: 'red',
+                        borderColor: 'red',
+                        type: 'scatter',
+                        pointRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                displayFormats: {
+                                    hour: 'MMM DD HH:mm'
+                                }
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Voltage'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createDailyChart() {
+            const ctx = document.getElementById('dailyChart').getContext('2d');
+            
+            // Get first day's data
+            const firstDay = cleanData[0].timestamp.toDateString();
+            const dayData = cleanData.filter(d => d.timestamp.toDateString() === firstDay);
+            const avgValue = cleanData.reduce((sum, d) => sum + d.value, 0) / cleanData.length;
+            
+            const colors = dayData.map(d => d.value < avgValue ? 'red' : 'blue');
+
+            charts.daily = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: dayData.map(d => d.timestamp.toLocaleTimeString()),
+                    datasets: [{
+                        label: 'Voltage',
+                        data: dayData.map(d => d.value),
+                        backgroundColor: colors,
+                        borderColor: colors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        title: {
+                            display: true,
+                            text: `Data for ${firstDay} (Red = Below Average)`
+                        }
+                    },
+                    scales: {
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Voltage'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Time'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function populateTables() {
+            const { peaks, lows } = findPeaks(cleanData);
+            const belowThreshold = cleanData.filter(d => d.value < 20);
+
+            // Populate peaks table
+            const peaksTableBody = document.querySelector('#peaksTable tbody');
+            peaksTableBody.innerHTML = '';
+            peaks.forEach(peak => {
+                const row = peaksTableBody.insertRow();
+                row.insertCell(0).textContent = peak.timestamp.toLocaleString();
+                row.insertCell(1).textContent = peak.value.toFixed(2);
+            });
+
+            // Populate lows table
+            const lowsTableBody = document.querySelector('#lowsTable tbody');
+            lowsTableBody.innerHTML = '';
+            lows.forEach(low => {
+                const row = lowsTableBody.insertRow();
+                row.insertCell(0).textContent = low.timestamp.toLocaleString();
+                row.insertCell(1).textContent = low.value.toFixed(2);
+            });
+
+            // Populate below threshold table
+            const thresholdTableBody = document.querySelector('#belowThresholdTable tbody');
+            thresholdTableBody.innerHTML = '';
+            belowThreshold.forEach(point => {
+                const row = thresholdTableBody.insertRow();
+                row.insertCell(0).textContent = point.timestamp.toLocaleString();
+                row.insertCell(1).textContent = point.value.toFixed(2);
+            });
+        }
+    </script>
+</body>
+</html>
